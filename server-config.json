@@ -1,3 +1,4 @@
 {
-  "serverUrl": "https://exams.crraoaimscs.ac.in"
+  "serverUrl": "https://exams.crraoaimscs.ac.in",
+  "allowedIps": ["14.194.150.147"]
 }

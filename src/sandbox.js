@@ -66,6 +66,12 @@ class SandboxManager {
    */
   wrap(cmd, args, opts = {}, extraBinds = []) {
     if (!this.isAvailable()) {
+      // No container, but still set no_new_privs so student code can never
+      // escalate via sudo (e.g. `sudo -n netlock.sh off` to lift the exam
+      // network lock). The nftables lock still applies to this process's UID.
+      if (fs.existsSync('/usr/bin/setpriv')) {
+        return { cmd: '/usr/bin/setpriv', args: ['--no-new-privs', '--', cmd, ...args], opts, sandboxed: false };
+      }
       return { cmd, args, opts, sandboxed: false };
     }
 
@@ -114,9 +120,13 @@ class SandboxManager {
       bwrapArgs.push('--setenv', 'XAUTHORITY', envSource.XAUTHORITY);
     }
 
-    // Unshare process namespace so student code cannot see or signal host processes
+    // Unshare process namespace so student code cannot see or signal host processes.
+    // Unshare the network namespace so student code has NO network at all (only
+    // an isolated loopback): no importing code from GitHub, no pip install, no
+    // web APIs. X11 still works via the bound /tmp/.X11-unix socket file.
     bwrapArgs.push(
       '--unshare-pid',
+      '--unshare-net',
       '--die-with-parent',
       '--chdir', runDir,
       '--',

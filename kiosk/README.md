@@ -74,6 +74,36 @@ see `enterGuiMode`/`exitGuiMode` in [`src/kiosk.js`](../src/kiosk.js)). This is
 safe because the session is locked — there is nothing to switch to. Student
 windows keep a normal title bar + close button; the exam app stays bare.
 
+## Network lock (no GitHub / pip / web during the exam)
+
+Two layers stop students pulling code from the internet (e.g. pushing their
+solution to GitHub and `import`ing / `urllib`-ing it during the exam):
+
+1. **Student programs have no network at all.** The bwrap sandbox
+   ([`src/sandbox.js`](../src/sandbox.js)) runs every Python/Java/C/C++/R/SQL
+   program with `--unshare-net`: only an isolated loopback exists. X11 GUIs and
+   local MySQL (Unix socket) still work. Without bwrap, programs still run with
+   `no_new_privs`, so they cannot use `sudo`.
+2. **The whole exam user is firewalled while the app runs.**
+   [`netlock.sh`](netlock.sh) (installed root-owned to `/opt/securelab-kiosk/`)
+   adds an nftables table that, **for the exam user's UID only**, allows
+   loopback, DNS to the resolvers in `/etc/resolv.conf`, and the exam server, and
+   rejects everything else. `run.sh` turns it on right after the git auto-update
+   and off when the app exits (`launch-x11.sh` also lifts it as a safety net). A
+   reboot always clears it. The exam user can run it via a narrow NOPASSWD rule in
+   `/etc/sudoers.d/securelab-netlock`.
+
+The allow-list lives in `/opt/securelab-kiosk/kiosk.env`:
+
+```sh
+SECURELAB_NET_ALLOW_HOSTS="exams.crraoaimscs.ac.in"   # from server-config.json
+SECURELAB_NET_ALLOW="10.10.0.0/16"                     # optional extra IPs/CIDRs
+```
+
+Re-running `install-kiosk.sh` keeps your edits. Inspect it with
+`sudo /opt/securelab-kiosk/netlock.sh status`. To skip it on a dev machine,
+launch with `SECURELAB_NETLOCK=0`.
+
 ## Maintenance escape hatch
 
 With autologin on, VT switching is restricted, so to get back to a normal desktop

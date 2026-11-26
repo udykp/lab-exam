@@ -66,11 +66,21 @@ if [ "${SECURELAB_USE_PICOM:-0}" = "1" ]; then
 fi
 
 # Tear down the compositor + WM and end the session when the exam app exits.
-cleanup() { kill $PICOM_PID "$OB_PID" 2>/dev/null || true; }
+cleanup() {
+  kill $PICOM_PID "$OB_PID" 2>/dev/null || true
+  [ -x /opt/securelab-kiosk/netlock.sh ] && sudo -n /opt/securelab-kiosk/netlock.sh off >>"$LOG" 2>&1 || true
+}
 trap cleanup EXIT INT TERM
 
 # Run in the foreground (not exec) so the trap fires on exit.
 /bin/bash "$APP_DIR/run.sh" >>"$LOG" 2>&1 || true
+
+# Safety net: make sure the exam network lock is lifted even if run.sh was
+# killed before its own trap ran (otherwise the normal desktop stays offline
+# until reboot).
+if [ -x /opt/securelab-kiosk/netlock.sh ]; then
+  sudo -n /opt/securelab-kiosk/netlock.sh off >>"$LOG" 2>&1 || true
+fi
 
 # Exam app has exited: hand the machine back to the normal Ubuntu desktop so the
 # next login does not land in the kiosk again. Done here (session still fully

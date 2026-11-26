@@ -95,4 +95,40 @@ if [ -d ".git" ]; then
   fi
 fi
 
+# ── Exam network lock ───────────────────────────────────────────────────────
+# Updates are done; from here until the app exits the exam user may only reach
+# the exam server (see kiosk/netlock.sh). Blocks students from importing their
+# code from GitHub, pip-installing, pasting to the web, etc. Applied only where
+# the kiosk installer set it up. Set SECURELAB_NETLOCK=0 to skip (dev machines).
+#
+# Fail CLOSED: on a real exam machine the lock MUST come up. If the script is
+# missing or `netlock on` fails (e.g. the installer never added the sudoers
+# rule), we ABORT instead of starting the exam with open internet — otherwise a
+# student could pull pre-uploaded answers from GitHub/pastebin. Only an explicit
+# SECURELAB_NETLOCK=0 (dev machines) is allowed to run without the lock.
+NETLOCK="$KIOSK_DIR/netlock.sh"
+NETLOCKED=0
+if [ "${SECURELAB_NETLOCK:-1}" = "0" ]; then
+  echo "WARNING: SECURELAB_NETLOCK=0 — exam network lock DISABLED (dev mode, internet open)."
+else
+  if [ ! -x "$NETLOCK" ]; then
+    echo "FATAL: exam network lock script not found/executable at $NETLOCK." >&2
+    echo "       Re-run the kiosk installer on this machine, or set SECURELAB_NETLOCK=0 for a dev box." >&2
+    exit 1
+  fi
+  if sudo -n "$NETLOCK" on; then
+    NETLOCKED=1
+  else
+    echo "FATAL: could not enable the exam network lock (missing sudoers rule?)." >&2
+    echo "       Refusing to start the exam with open internet. Re-run the kiosk installer." >&2
+    exit 1
+  fi
+fi
+netunlock() {
+  if [ "$NETLOCKED" -eq 1 ]; then sudo -n "$NETLOCK" off || true; NETLOCKED=0; fi
+}
+trap netunlock EXIT
+trap 'netunlock; exit 143' TERM
+trap 'netunlock; exit 130' INT
+
 npm start
