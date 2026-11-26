@@ -79,6 +79,36 @@ if [ -f "$APP_DIR/install_app.sh" ]; then
   "$APP_DIR/install_app.sh" >/dev/null 2>&1 || true
 fi
 
+# 7. Refresh the kiosk session + exam network lock in /opt (needs root).
+#    run.sh runs netlock.sh from /opt/securelab-kiosk, which ONLY
+#    kiosk/install-kiosk.sh populates — a plain code pull never updates /opt or
+#    the sudoers rule, so without this an updated netlock.sh would never reach
+#    the machine and the fail-closed run.sh would refuse to start the exam.
+#    Runs automatically, but ONLY where the kiosk is already installed, so
+#    `securelab-update` on a dev box never turns it into a kiosk. First-time
+#    setup is still a one-off manual:  sudo bash kiosk/install-kiosk.sh
+KIOSK_INSTALLER="$APP_DIR/kiosk/install-kiosk.sh"
+if [ "${SECURELAB_SKIP_KIOSK_INSTALL:-0}" = "1" ]; then
+  echo "Skipping kiosk/netlock refresh (SECURELAB_SKIP_KIOSK_INSTALL=1)."
+elif [ -f "$KIOSK_INSTALLER" ] && { [ -d /opt/securelab-kiosk ] || [ "${SECURELAB_FORCE_KIOSK_INSTALL:-0}" = "1" ]; }; then
+  echo "-----------------------------------------------"
+  echo "Refreshing kiosk session + exam network lock (needs sudo)..."
+  echo "-----------------------------------------------"
+  if [ "$(id -u)" -eq 0 ]; then
+    SUDO_USER="${SUDO_USER:-$(stat -c '%U' "$APP_DIR")}" bash "$KIOSK_INSTALLER" \
+      || echo "WARNING: kiosk installer failed — re-run manually: sudo bash kiosk/install-kiosk.sh"
+  elif sudo -v 2>/dev/null; then
+    sudo bash "$KIOSK_INSTALLER" \
+      || echo "WARNING: kiosk installer failed — re-run manually: sudo bash kiosk/install-kiosk.sh"
+  else
+    echo "WARNING: no sudo available — exam network lock was NOT refreshed."
+    echo "         Run manually:  sudo bash kiosk/install-kiosk.sh"
+  fi
+else
+  echo "Kiosk not installed on this machine yet — skipping netlock refresh."
+  echo "First-time setup:  sudo bash kiosk/install-kiosk.sh"
+fi
+
 echo "==============================================="
 echo "=== ✅ Update Completed Successfully! ==="
 echo "==============================================="
